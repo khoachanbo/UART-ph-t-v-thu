@@ -48,7 +48,28 @@ stateDiagram-v2
   STOP --> WAIT_HIGH: stop = 0
   WAIT_HIGH --> IDLE: rx = 1
 ```
-Bộ phát không dùng FSM mã hóa riêng: thanh ghi dịch 10 bit và bộ đếm số bit còn lại (0 = nghỉ, khác 0 = đang gửi). Đường dữ liệu: frame, shreg. Điều khiển: state, các bộ đếm.
+FSM phát:
+```mermaid
+stateDiagram-v2
+  IDLE --> START: tx_start
+  START --> DATA: hết 1 bit
+  DATA --> STOP: hết bit 7
+  STOP --> IDLE: hết 1 bit
+```
+| FSM | Trạng thái | Điều kiện | Trạng thái kế | Ngõ ra / hành động |
+|---|---|---|---|---|
+| Phát | IDLE | tx_start = 1 | START | tx = 1; nạp shreg |
+| Phát | START | bit_end | DATA | tx = 0 |
+| Phát | DATA | bit_end, bit_idx < 7 | DATA | tx = shreg[0]; dịch phải |
+| Phát | DATA | bit_end, bit_idx = 7 | STOP | tx = shreg[0] |
+| Phát | STOP | bit_end | IDLE | tx = 1 |
+| Thu | IDLE | tick, rx = 0 | START | |
+| Thu | START | giữa bit, rx = 0 / 1 | DATA / IDLE | |
+| Thu | DATA | giữa bit thứ 8 | STOP | dịch rx vào shreg |
+| Thu | STOP | giữa bit, rx = 1 / 0 | IDLE / WAIT_HIGH | rx_valid; frame_error nếu rx = 0 |
+| Thu | WAIT_HIGH | rx = 1 | IDLE | |
+
+Đường dữ liệu: shreg. Điều khiển: state, tick_cnt, bit_idx.
 Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit dài đúng 1 bit; DIV làm tròn gần nhất.
 
 ## 4. Kiểm chứng
@@ -59,23 +80,39 @@ Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit d
 | Nhiễu | xung 0,4 bit | không có byte dư |
 | Phục hồi | byte 0x5A sau lỗi | so dữ liệu |
 | TX + RX | tb_loopback: 256 byte | so thứ tự |
+| tx_start lúc bận | tb_corner | chỉ nhận 1 byte đúng |
+| Reset giữa frame | tb_corner | tx = 1, không có byte rác, gửi lại đúng |
 
 Assertion: tx nghỉ ở mức 1; rx_valid dài 1 clock; frame_error chỉ đi cùng rx_valid.
-Kết quả: 8/8 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
-Ảnh dạng sóng: (nhóm bổ sung).
+Kết quả: 12/12 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
+![Hình 1. Dạng sóng gửi byte 0x48](waveform.png)
+
+*Hình 1. Gửi byte 0x48: start = 0, dữ liệu bit thấp trước, stop = 1; rx_valid lên ở giữa bit stop.*
 
 ## 5. Tổng hợp và PPA
 Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80 bản công khai (thay bằng file của giảng viên rồi đo lại).
 
 | Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ |
 |---|---|---|---|---|---|---|
-| x16 | 2264,7 | 259 | 59 | 9 | 3,125 M | 4,17 |
-| x8 | 2240,9 | 246 | 59 | 9 | 6,25 M | 4,09 |
+| x16 | 2369,8 | 254 | 59 | 9 | 3,125 M | 4,17 |
+| x8 | 2341,0 | 250 | 59 | 9 | 6,25 M | 4,09 |
 
 Chênh lệch nhỏ: x8 bớt 1 bit ở sample_cnt và tick_cnt, nhưng DIV tăng 27 lên 54 nên mỗi baud_gen thêm 1 bit; tổng flip-flop không đổi.
 Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit đảo đếm trên tín hiệu mô phỏng RTL (bỏ clk), kịch bản 1000 byte.
 
 ## 6. Thí nghiệm lệch baud
+### 6.1 uart_tx và uart_rx hai clock, gửi liên tiếp (kết quả chính)
+`make twoclock`: hai mô hình RTL, mỗi bên một clock lệch nhau -6% đến +6%, bước 0,5%, 10000 byte liên tiếp mỗi mức. Dương = bên phát nhanh hơn. Hai bên cùng DIV nên sai số bộ chia triệt tiêu.
+
+| OVS | Không lỗi trong khoảng | Diện tích (µm²) | Bit đảo/chu kỳ |
+|---|---|---|---|
+| 16 | -5,0% đến +4,5% | 2369,8 | 4,17 |
+| 8 | -5,0% đến +3,5% | 2341,0 | 4,10 |
+
+Lý thuyết: mẫu stop ở 9,5 bit sau khi phát hiện start, trễ tối đa 1 tick. Phía phát nhanh: ngưỡng khoảng +4,5% (x16), +3,8% (x8). Phía phát chậm: khoảng -5,3%. Khớp số đo. Khi đã sai, gửi liên tiếp làm mất đồng bộ nhiều byte nên tỉ lệ lỗi tăng vọt.
+Số liệu: twoclock_16.csv, twoclock_8.csv.
+
+### 6.2 Đo bổ sung: bên phát lý tưởng, có nghỉ giữa các byte
 Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đưa vào uart_rx, 115200 baud, lệch -6% đến +6%, bước 0,5%, 10000 byte mỗi mức, pha ngẫu nhiên, nghỉ hơn 12 bit giữa các byte. Dương = bên phát nhanh hơn.
 
 ![Tỉ lệ byte sai](mismatch.png)

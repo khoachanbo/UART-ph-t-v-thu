@@ -16,6 +16,7 @@ sudo apt install verilator build-essential yosys curl python3-matplotlib
 | `make demo` | Gõ chữ, nhận lại qua loopback (`OVS=8` để chọn ×8, `Ctrl+D` để thoát) |
 | `make synth` | Tổng hợp với thư viện SKY130 |
 | `make mismatch` | Thí nghiệm lệch baud (khoảng 3–5 phút) |
+| `make twoclock` | Lệch baud giữa uart_tx và uart_rx, gửi liên tiếp |
 | `make power` | Đếm số bit đảo trung bình mỗi chu kỳ |
 
 ## Cấu trúc thư mục

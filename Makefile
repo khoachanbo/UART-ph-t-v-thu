@@ -1,4 +1,4 @@
-.PHONY: sim synth demo mismatch power lint clean
+.PHONY: wave sim synth demo mismatch power twoclock lint clean
 RTL = rtl/baud_gen.sv rtl/uart_tx.sv rtl/uart_rx.sv rtl/top.sv
 OVS ?= 16
 LIB ?= sky130.lib
@@ -7,7 +7,7 @@ VFLAGS = -Wno-fatal
 
 sim:
 	@mkdir -p build
-	@for tb in tb_uart_rx tb_loopback; do for b in 9600 115200; do for o in 16 8; do \
+	@for tb in tb_uart_rx tb_loopback tb_corner; do for b in 9600 115200; do for o in 16 8; do \
 	  d=build/$${tb}_$${b}_$$o; \
 	  verilator --binary --timing --assert $(VFLAGS) --top-module $$tb -GBAUD=$$b -GOVS=$$o \
 	    --Mdir $$d $(RTL) tb/$$tb.sv > $$d.log 2>&1 || { cat $$d.log; exit 1; }; \
@@ -51,3 +51,18 @@ lint:
 
 clean:
 	rm -rf build
+
+TC_OVS ?= 16 8
+twoclock:
+	@mkdir -p build
+	@for o in $(TC_OVS); do \
+	  verilator --cc --exe --build -O3 $(VFLAGS) --top-module top -GOVS=$$o -CFLAGS "-DOVS=$$o -O3" \
+	    --Mdir build/tc_$$o $(RTL) $(CURDIR)/sim/two_clock.cpp > build/tc_$$o.log 2>&1 || { cat build/tc_$$o.log; exit 1; }; \
+	  build/tc_$$o/Vtop > build/twoclock_$$o.csv || exit 1; \
+	done
+
+wave:
+	@mkdir -p build
+	@verilator --cc --exe --build $(VFLAGS) --top-module top --Mdir build/wave $(RTL) $(CURDIR)/sim/wave.cpp > build/wave.log 2>&1 || { cat build/wave.log; exit 1; }
+	@build/wave/Vtop > build/wave.csv
+	python3 sim/wave.py
