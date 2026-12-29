@@ -24,6 +24,9 @@ module uart_rx #(
         else        {rx_sync, rx_meta} <= {rx_meta, rx};
     end
 
+    localparam [$clog2(OVS)-1:0] MID  = OVS/2 - 1;
+    localparam [$clog2(OVS)-1:0] LAST = OVS - 1;
+
     state_t                 state;
     logic [$clog2(OVS)-1:0] sample_cnt;
     logic [2:0]             bit_idx;
@@ -44,17 +47,17 @@ module uart_rx #(
                         bit_idx    <= '0;
                         if (!rx_sync) state <= START;
                     end
-                    START: if (int'(sample_cnt) == OVS/2 - 1) begin   // giua start bit
+                    START: if (sample_cnt == MID) begin   // giua start bit
                         sample_cnt <= '0;
                         state      <= rx_sync ? IDLE : DATA;          // nhieu thi bo
                     end
-                    DATA: if (int'(sample_cnt) == OVS - 1) begin      // giua data bit
+                    DATA: if (sample_cnt == LAST) begin      // giua data bit
                         sample_cnt <= '0;
                         shreg      <= {rx_sync, shreg[7:1]};          // LSB truoc
                         bit_idx    <= bit_idx + 1'b1;
                         if (bit_idx == 3'd7) state <= STOP;
                     end
-                    STOP: if (int'(sample_cnt) == OVS - 1) begin      // giua stop bit
+                    STOP: if (sample_cnt == LAST) begin      // giua stop bit
                         rx_data     <= shreg;
                         rx_valid    <= 1'b1;
                         frame_error <= !rx_sync;

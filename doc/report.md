@@ -1,0 +1,116 @@
+# Báo cáo đề 6: UART phát và thu (BẢN NHÁP, nhóm phải rà lại)
+
+## 1. Tổng quan
+Thiết kế bộ phát, bộ thu UART 8N1 bằng SystemVerilog, clock 50 MHz, 9600 và 115200 baud.
+Đã làm: RTL, testbench, demo loopback, thí nghiệm lệch baud, PPA x16/x8.
+Chưa làm: FIFO, parity, tự dò baud (mở rộng); OpenSTA; hình vẽ có đánh số; mục tiêu PPA ban đầu.
+
+## 2. Đặc tả
+Lịch sử thay đổi: (nhóm điền)
+
+| Cổng | Hướng | Rộng | Ý nghĩa |
+|---|---|---|---|
+| clk | vào | 1 | 50 MHz, cạnh lên |
+| rst_n | vào | 1 | reset đồng bộ, mức thấp |
+| tx_data | vào | 8 | byte cần gửi |
+| tx_start | vào | 1 | chỉ có tác dụng khi tx_busy = 0 |
+| tx_busy | ra | 1 | đang gửi |
+| tx | ra | 1 | nghỉ ở mức 1 |
+| rx | vào | 1 | đường nhận, bất đồng bộ |
+| rx_data | ra | 8 | byte nhận được |
+| rx_valid | ra | 1 | xung 1 clock |
+| frame_error | ra | 1 | cùng lúc rx_valid khi stop = 0 |
+
+Tham số: CLK_HZ = 50000000; BAUD = 115200 (đã kiểm 9600, 115200); OVS = 16 (đã kiểm 16, 8).
+
+Giản đồ một byte: `idle(1) | start(0) | D0..D7 | stop(1) | idle`
+
+Trường hợp biên: nhiễu ngắn hơn nửa bit bị bỏ; stop = 0 thì báo lỗi và chờ đường lên 1; tx_start khi bận bị bỏ qua.
+
+Mục tiêu PPA đặt trước thiết kế: (nhóm điền)
+
+## 3. Kiến trúc
+```mermaid
+flowchart LR
+  tx_data --> uart_tx --> tx
+  rx --> sync[2 flip-flop] --> fsm[uart_rx] --> rx_data
+  g1[baud_gen] --> uart_tx
+  g2[baud_gen] --> fsm
+```
+FSM thu:
+```mermaid
+stateDiagram-v2
+  IDLE --> START: rx = 0
+  START --> DATA: giữa bit, rx = 0
+  START --> IDLE: nhiễu
+  DATA --> STOP: đủ 8 bit
+  STOP --> IDLE: stop = 1
+  STOP --> WAIT_HIGH: stop = 0
+  WAIT_HIGH --> IDLE: rx = 1
+```
+Bộ phát không dùng FSM mã hóa riêng: thanh ghi dịch 10 bit và bộ đếm số bit còn lại (0 = nghỉ, khác 0 = đang gửi). Đường dữ liệu: frame, shreg. Điều khiển: state, các bộ đếm.
+Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit dài đúng 1 bit; DIV làm tròn gần nhất.
+
+## 4. Kiểm chứng
+| Tính năng | Ca kiểm thử | Cách kiểm |
+|---|---|---|
+| Nhận đủ giá trị, liên tiếp | tb_uart_rx: 256 byte không nghỉ | hàng đợi mong đợi |
+| Lỗi khung | stop = 0 | cờ frame_error |
+| Nhiễu | xung 0,4 bit | không có byte dư |
+| Phục hồi | byte 0x5A sau lỗi | so dữ liệu |
+| TX + RX | tb_loopback: 256 byte | so thứ tự |
+
+Assertion: tx nghỉ ở mức 1; rx_valid dài 1 clock; frame_error chỉ đi cùng rx_valid.
+Kết quả: 8/8 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
+Ảnh dạng sóng: (nhóm bổ sung).
+
+## 5. Tổng hợp và PPA
+Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80 bản công khai (thay bằng file của giảng viên rồi đo lại).
+
+| Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ |
+|---|---|---|---|---|---|---|
+| x16 | 2264,7 | 259 | 59 | 9 | 3,125 M | 4,17 |
+| x8 | 2240,9 | 246 | 59 | 9 | 6,25 M | 4,09 |
+
+Chênh lệch nhỏ: x8 bớt 1 bit ở sample_cnt và tick_cnt, nhưng DIV tăng 27 lên 54 nên mỗi baud_gen thêm 1 bit; tổng flip-flop không đổi.
+Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit đảo đếm trên tín hiệu mô phỏng RTL (bỏ clk), kịch bản 1000 byte.
+
+## 6. Thí nghiệm lệch baud
+Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đưa vào uart_rx, 115200 baud, lệch -6% đến +6%, bước 0,5%, 10000 byte mỗi mức, pha ngẫu nhiên, nghỉ hơn 12 bit giữa các byte. Dương = bên phát nhanh hơn.
+
+![Tỉ lệ byte sai](mismatch.png)
+
+| OVS | Không lỗi trong khoảng | Sai tại -5% | Sai tại +5% | Sai tại +6% |
+|---|---|---|---|---|
+| 16 | -4,5% đến +5,5% | 13,91% | 0% | 24,77% |
+| 8 | -4,5% đến +4,5% | 6,86% | 5,17% | 45,89% |
+
+Lý thuyết: DIV nguyên làm bit phía thu dài 432 clock thay vì 434,03 (nhanh 0,47%) ở cả hai OVS. Điểm phát hiện start trễ tối đa 1 tick (cộng 2 clock đồng bộ).
+- Phát chậm: mẫu stop (9,5 bit thu) phải sau khi bit 7 kết thúc, ngưỡng khoảng -4,9%.
+- Phát nhanh: mẫu bit 7 phải trước khi nó kết thúc, ngưỡng khoảng +5,5% (x16), +4,8% (x8). Khớp số đo.
+- Ngưỡng phía dương lạc quan vì có khoảng nghỉ: mẫu stop rơi vào đường nghỉ vẫn đọc 1. Gửi liên tiếp sẽ khắt khe hơn (chưa đo).
+
+Sai số bộ chia ở 9600: x16 (DIV 326) -0,15%; x8 (DIV 651) +0,01%.
+
+## 7. Phần cứng ảo và hướng dẫn chạy
+Xem README.md. Ảnh chụp demo: (nhóm bổ sung).
+
+## 8. Nhật ký lỗi
+| Hiện tượng | Phát hiện | Nguyên nhân | Sửa | Commit |
+|---|---|---|---|---|
+| make sim báo "up to date" | chạy trên máy nhóm | trùng tên thư mục sim/ | thêm .PHONY | (điền) |
+| Yosys báo lỗi cú pháp | make synth | Yosys không đọc ép kiểu int'() | dùng localparam có độ rộng | (điền) |
+| make demo không tìm thấy demo.cpp | make demo | đường dẫn tương đối | dùng $(CURDIR) | (điền) |
+
+## 9. Sử dụng AI
+Dùng Claude viết RTL, testbench, script, demo và bản nháp này.
+AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp Yosys không đọc được (make synth).
+
+## 10. Phân công
+(nhóm điền đúng thực tế)
+
+## 11. Kết luận và hướng phát triển
+Đáp ứng chức năng chính; x16 chịu lệch baud rộng hơn, x8 cho baud tối đa gấp đôi. Hướng tiếp: FIFO, parity, bỏ phiếu đa số 3 mẫu.
+
+## 12. Tài liệu tham khảo
+Đề tài đồ án "Thiết kế RTL với SystemVerilog". (nhóm bổ sung)

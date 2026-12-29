@@ -13,7 +13,8 @@ module baud_gen #(
 
     logic [$clog2(DIV)-1:0] cnt;
 
-    assign tick = (int'(cnt) == DIV - 1);
+    localparam [$clog2(DIV)-1:0] LAST = DIV - 1;
+    assign tick = (cnt == LAST);
 
     always_ff @(posedge clk) begin
         if (!rst_n || tick) cnt <= '0;

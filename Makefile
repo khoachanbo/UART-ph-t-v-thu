@@ -1,13 +1,53 @@
-.PHONY: sim clean
-SRC = rtl/baud_gen.sv rtl/uart_rx.sv tb/tb_uart_rx.sv
+.PHONY: sim synth demo mismatch power lint clean
+RTL = rtl/baud_gen.sv rtl/uart_tx.sv rtl/uart_rx.sv rtl/top.sv
+OVS ?= 16
+LIB ?= sky130.lib
+LIB_URL = https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/master/flow/platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib
+VFLAGS = -Wno-fatal
 
 sim:
 	@mkdir -p build
-	@for b in 9600 115200; do for o in 16 8; do \
-	  verilator --binary --timing -Wno-fatal --top-module tb_uart_rx -GBAUD=$$b -GOVS=$$o \
-	    --Mdir build/b$${b}_o$$o $(SRC) > build/b$${b}_o$$o.log 2>&1 || { cat build/b$${b}_o$$o.log; exit 1; }; \
-	  build/b$${b}_o$$o/Vtb_uart_rx || exit 1; \
-	done; done
+	@for tb in tb_uart_rx tb_loopback; do for b in 9600 115200; do for o in 16 8; do \
+	  d=build/$${tb}_$${b}_$$o; \
+	  verilator --binary --timing --assert $(VFLAGS) --top-module $$tb -GBAUD=$$b -GOVS=$$o \
+	    --Mdir $$d $(RTL) tb/$$tb.sv > $$d.log 2>&1 || { cat $$d.log; exit 1; }; \
+	  $$d/V$$tb || exit 1; \
+	done; done; done
+
+mismatch:
+	@mkdir -p build
+	@for o in 16 8; do \
+	  verilator --cc --exe --build -O3 $(VFLAGS) --top-module uart_rx -GOVS=$$o -CFLAGS "-DOVS=$$o -O3" \
+	    --Mdir build/mm_$$o $(RTL) $(CURDIR)/sim/mismatch.cpp > build/mm_$$o.log 2>&1 || { cat build/mm_$$o.log; exit 1; }; \
+	  build/mm_$$o/Vuart_rx > build/mismatch_$$o.csv || exit 1; \
+	done
+	python3 sim/plot.py
+
+demo:
+	@mkdir -p build
+	@verilator --cc --exe --build $(VFLAGS) --top-module top -GOVS=$(OVS) --Mdir build/demo $(RTL) $(CURDIR)/sw/demo.cpp > build/demo.log 2>&1 || { cat build/demo.log; exit 1; }
+	@build/demo/Vtop
+
+power:
+	@mkdir -p build
+	@for o in 16 8; do \
+	  verilator --cc --exe --build --trace $(VFLAGS) --top-module top -GOVS=$$o \
+	    --Mdir build/pw_$$o $(RTL) $(CURDIR)/sw/power.cpp > build/pw_$$o.log 2>&1 || { cat build/pw_$$o.log; exit 1; }; \
+	  build/pw_$$o/Vtop && printf 'x%s bit dao/chu ky: ' $$o && python3 sw/toggles.py build/power.vcd; \
+	done
+
+$(LIB):
+	curl -fL -o $@ $(LIB_URL)
+
+synth: $(LIB)
+	@mkdir -p build
+	@for o in 16 8; do \
+	  yosys -q -l build/synth_$$o.log -p "read_verilog -sv $(RTL); chparam -set OVS $$o top; synth -flatten -top top; ltp -noff; dfflibmap -liberty $(LIB); abc -liberty $(LIB); tee -o build/stat_$$o.txt stat -liberty $(LIB)" 2>build/synth_$$o.err || { cat build/synth_$$o.err; exit 1; }; \
+	  echo "== x$$o"; grep "Longest topological" build/synth_$$o.log; grep -E "Number of cells|Chip area|__df" build/stat_$$o.txt; \
+	done
+
+lint:
+	verilator --lint-only -Wall -Wno-WIDTHTRUNC --top-module top $(RTL)
 
 clean:
 	rm -rf build
