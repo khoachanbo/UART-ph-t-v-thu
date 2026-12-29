@@ -82,12 +82,15 @@ Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit d
 | TX + RX | tb_loopback: 256 byte | so thứ tự |
 | tx_start lúc bận | tb_corner | chỉ nhận 1 byte đúng |
 | Reset giữa frame | tb_corner | tx = 1, không có byte rác, gửi lại đúng |
+| Đường truyền bị kéo xuống 0 lâu | tb_rx_break: giữ rx = 0 suốt 30 bit | chỉ báo lỗi khung 1 lần, sau đó nhận đúng 0x3C |
 
 Assertion: tx nghỉ ở mức 1; rx_valid dài 1 clock; frame_error chỉ đi cùng rx_valid.
-Kết quả: 12/12 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
+Kết quả: 16/16 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
 ![Hình 1. Dạng sóng gửi byte 0x48](waveform.png)
 
 *Hình 1. Gửi byte 0x48: start = 0, dữ liệu bit thấp trước, stop = 1; rx_valid lên ở giữa bit stop.*
+
+Kiểm tra khả năng bắt lỗi của tb_rx_break: cố ý sửa uart_rx để sau lỗi khung về thẳng IDLE, bỏ qua WAIT_HIGH. Test báo `FAIL break: got=3 loi=3`. Bộ thu hỏng coi mức 0 kéo dài là start mới, cứ khoảng 9,5 bit lại báo lỗi một lần, nên trong 30 bit báo 3 lần. Trả lại code gốc thì test PASS.
 
 ## 5. Tổng hợp và PPA
 Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80 bản công khai (thay bằng file của giảng viên rồi đo lại).
