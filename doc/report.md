@@ -259,10 +259,19 @@ Xem README.md. Ảnh chụp demo: (nhóm bổ sung).
 | make sim báo "up to date" | chạy trên máy nhóm | trùng tên thư mục sim/ | thêm .PHONY | 778abe3 |
 | Yosys báo lỗi cú pháp | make synth | Yosys không đọc ép kiểu int'() | dùng localparam có độ rộng | 3327a47 |
 | make demo không tìm thấy demo.cpp | make demo | đường dẫn tương đối | dùng $(CURDIR) | 3327a47 |
+| Bảng 6.2 và hình lệch baud không khớp file số liệu | đo lại đủ 25 mức, so với bảng | bảng và hình còn số cũ, không khớp chương trình đo hiện tại; mismatch_8.csv chỉ có 4/25 mức | cập nhật bảng, hình, lý thuyết và file csv | 406bfd5 |
+| tb_rx_random không biên dịch được | biên dịch bằng Verilator | bản Verilator đang dùng không nhận $urandom_range đặt trong #( ) | lưu số ngẫu nhiên vào biến nghi rồi mới chờ | a791057 |
+| Cố ý phá uart_rx mà tb_rx_break vẫn PASS | kết quả khác dự đoán | lệnh chạy giấu thông báo của Verilator nên không biết đang chạy bản nào | xem git diff, xóa bản build cũ, chỉ chạy khi biên dịch thành công | không đổi mã |
 
 ## 9. Sử dụng AI
 Dùng Claude viết RTL, testbench, script, demo và bản nháp này.
-AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp Yosys không đọc được (make synth).
+
+AI đã sai:
+- Thiếu .PHONY (phát hiện khi chạy make sim).
+- Viết cú pháp Yosys không đọc được (make synth).
+- Mẫu testbench ngẫu nhiên do AI đưa ra không biên dịch được; phát hiện khi biên dịch bằng Verilator, sửa trước khi đưa vào repo.
+- Lệnh chạy thử do AI đưa ra giấu thông báo lỗi, làm một lần phá thử uart_rx vẫn báo PASS; phát hiện vì kết quả khác dự đoán của tb_rx_break.
+- Bảng 6.2 trong bản nháp là số cũ; phát hiện khi đo lại bằng chương trình của make mismatch.
 
 ## 10. Phân công
 | Thành viên | MSSV | Vai | Việc chính | Tỉ lệ |
