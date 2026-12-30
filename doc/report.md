@@ -144,14 +144,17 @@ Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit d
 | tx_start lúc bận | tb_corner | chỉ nhận 1 byte đúng |
 | Reset giữa frame | tb_corner | tx = 1, không có byte rác, gửi lại đúng |
 | Đường truyền bị kéo xuống 0 lâu | tb_rx_break: giữ rx = 0 suốt 30 bit | chỉ báo lỗi khung 1 lần, sau đó nhận đúng 0x3C |
+| Byte và khoảng nghỉ ngẫu nhiên | tb_rx_random: 200 byte, nghỉ 0 đến 20 µs | byte nhận bằng byte đã gửi, không báo lỗi khung |
 
 Assertion: tx nghỉ ở mức 1; rx_valid dài 1 clock; frame_error chỉ đi cùng rx_valid.
-Kết quả: 16/16 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
+Kết quả: 20/20 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
 ![Hình 4. Dạng sóng gửi byte 0x48](waveform.png)
 
 *Hình 4. Gửi byte 0x48: start = 0, dữ liệu bit thấp trước, stop = 1; rx_valid lên ở giữa bit stop.*
 
 Kiểm tra khả năng bắt lỗi của tb_rx_break: cố ý sửa uart_rx để sau lỗi khung về thẳng IDLE, bỏ qua WAIT_HIGH. Test báo `FAIL break: got=3 loi=3`. Bộ thu hỏng coi mức 0 kéo dài là start mới, cứ khoảng 9,5 bit lại báo lỗi một lần, nên trong 30 bit báo 3 lần. Trả lại code gốc thì test PASS.
+
+tb_rx_random gửi 200 byte ngẫu nhiên, nghỉ ngẫu nhiên giữa các byte, rồi so byte nhận với byte đã gửi. Test này cần thiết vì tb_rx_break chỉ gửi 0x3C, là số đảo ngược bit vẫn như cũ, nên không phát hiện được bộ thu ghép ngược bit. Khi cố ý sửa bộ thu ghép ngược, tb_rx_random báo `FAIL n=1 gui=c4 nhan=23`.
 
 ## 5. Tổng hợp và PPA
 Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80, lấy bằng Volare theo hướng dẫn của giảng viên (PDK 0fe599b2).
@@ -213,7 +216,7 @@ AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp
 | Thành viên | MSSV | Vai | Việc chính | Tỉ lệ |
 |---|---|---|---|---|
 | Nguyễn Anh Khoa | 77482403516 | Thiết kế | Phụ trách rtl/, chương 2 và 3. Mã và bản nháp do AI (Claude) viết, thành viên rà soát | (điền) |
-| Nguyễn Ngọc Thiên Nhật | 77482403194 | Kiểm chứng | Thêm test đường truyền bị kéo xuống 0 (tb_rx_break, có dùng AI) và phần kiểm chứng tương ứng trong báo cáo | (điền) |
+| Nguyễn Ngọc Thiên Nhật | 77482403194 | Kiểm chứng | Thêm test đường truyền bị kéo xuống 0 (tb_rx_break) và test byte, khoảng nghỉ ngẫu nhiên (tb_rx_random), đều có dùng AI, và phần kiểm chứng tương ứng trong báo cáo | (điền) |
 | Nguyễn Quốc Thắng | 77482403206 | Tích hợp | (điền việc đã làm thực tế) | (điền) |
 
 ## 11. Kết luận và hướng phát triển
