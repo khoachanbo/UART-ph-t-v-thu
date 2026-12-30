@@ -7,7 +7,7 @@ VFLAGS = -Wno-fatal
 
 sim:
 	@mkdir -p build
-	@for tb in tb_uart_rx tb_loopback tb_corner tb_rx_break; do for b in 9600 115200; do for o in 16 8; do \
+	@for tb in tb_uart_rx tb_loopback tb_corner tb_rx_break tb_rx_random; do for b in 9600 115200; do for o in 16 8; do \
 	  d=build/$${tb}_$${b}_$$o; \
 	  verilator --binary --timing --assert $(VFLAGS) --top-module $$tb -GBAUD=$$b -GOVS=$$o \
 	    --Mdir $$d $(RTL) tb/$$tb.sv > $$d.log 2>&1 || { cat $$d.log; exit 1; }; \
