@@ -179,8 +179,8 @@ Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit 
 Lý thuyết: mẫu stop ở 9,5 bit sau khi phát hiện start, trễ tối đa 1 tick. Phía phát nhanh: ngưỡng khoảng +4,5% (x16), +3,8% (x8). Phía phát chậm: khoảng -5,3%. Khớp số đo. Khi đã sai, gửi liên tiếp làm mất đồng bộ nhiều byte nên tỉ lệ lỗi tăng vọt.
 Số liệu: twoclock_16.csv, twoclock_8.csv.
 
-### 6.2 Đo bổ sung: bên phát lý tưởng, có nghỉ giữa các byte
-Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đưa vào uart_rx, 115200 baud, lệch -6% đến +6%, bước 0,5%, 10000 byte mỗi mức, pha ngẫu nhiên, nghỉ hơn 12 bit giữa các byte. Dương = bên phát nhanh hơn.
+### 6.2 Đo bổ sung: bên phát lý tưởng, chấm từng byte
+Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đưa vào uart_rx, 115200 baud, lệch -6% đến +6%, bước 0,5%, 10000 byte mỗi mức, pha ngẫu nhiên. Ngay sau bit stop, đường truyền xuống 0 trong 1 bit như start của byte kế (trường hợp gửi liên tiếp), sau đó nghỉ ít nhất 13 bit để các byte độc lập nhau. Dương = bên phát nhanh hơn.
 
 ![Tỉ lệ byte sai](mismatch.png)
 
@@ -188,13 +188,14 @@ Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đ
 
 | OVS | Không lỗi trong khoảng | Sai tại -5% | Sai tại +5% | Sai tại +6% |
 |---|---|---|---|---|
-| 16 | -4,5% đến +5,5% | 13,91% | 0% | 24,77% |
-| 8 | -4,5% đến +4,5% | 6,86% | 5,17% | 45,89% |
+| 16 | -4,5% đến +5,0% | 14,19% | 0% | 100% |
+| 8 | -4,5% đến +4,0% | 7,34% | 45,77% | 100% |
 
 Lý thuyết: DIV nguyên làm bit phía thu dài 432 clock thay vì 434,03 (nhanh 0,47%) ở cả hai OVS. Điểm phát hiện start trễ tối đa 1 tick (cộng 2 clock đồng bộ).
 - Phát chậm: mẫu stop (9,5 bit thu) phải sau khi bit 7 kết thúc, ngưỡng khoảng -4,9%.
-- Phát nhanh: mẫu bit 7 phải trước khi nó kết thúc, ngưỡng khoảng +5,5% (x16), +4,8% (x8). Khớp số đo.
-- Ngưỡng phía dương lạc quan vì có khoảng nghỉ: mẫu stop rơi vào đường nghỉ vẫn đọc 1. Gửi liên tiếp sẽ khắt khe hơn (chưa đo).
+- Phát nhanh: mẫu stop phải trước khi start kế tiếp bắt đầu (10 bit phát). Trễ phát hiện start càng lớn thì ngưỡng càng thấp: bắt đầu sai ở khoảng +5,0% (x16), +4,3% (x8), sai toàn bộ từ khoảng +5,7%. Khớp số đo.
+
+Số liệu: mismatch_16.csv, mismatch_8.csv.
 
 Sai số bộ chia ở 9600: x16 (DIV 326) -0,15%; x8 (DIV 651) +0,01%.
 
