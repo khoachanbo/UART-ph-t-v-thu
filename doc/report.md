@@ -6,7 +6,19 @@ Thiết kế bộ phát, bộ thu UART 8N1 bằng SystemVerilog, clock 50 MHz, 9
 Chưa làm: FIFO, parity, tự dò baud (mở rộng); OpenSTA; hình vẽ có đánh số; mục tiêu PPA ban đầu.
 
 ## 2. Đặc tả
-Lịch sử thay đổi: (nhóm điền)
+| Ngày | Thay đổi |
+|---|---|
+| (nhóm điền) | Viết lại bộ phát dùng FSM IDLE/START/DATA/STOP |
+
+### 2.1 Chức năng
+Bộ phát và bộ thu UART 8N1 độc lập, chạy đồng thời (song công). Một chế độ hoạt động; baud và số lần lấy mẫu chọn bằng tham số lúc tổng hợp.
+- Phát: khi tx_busy = 0 và tx_start = 1 tại cạnh lên clock, chốt tx_data, gửi start (0), 8 bit dữ liệu (bit thấp trước), stop (1).
+- Thu: phát hiện mức 0, kiểm lại ở giữa start bit, lấy mẫu giữa mỗi bit, xuất rx_data kèm rx_valid. Không có bắt tay phía nhận: byte sau ghi đè byte trước.
+
+### 2.2 Clock và reset
+Một clock 50 MHz, cạnh lên. Reset đồng bộ, tích cực mức thấp; sau reset tx = 1, tx_busy = 0, rx_valid = 0.
+
+### 2.3 Bảng cổng
 
 | Cổng | Hướng | Rộng | Ý nghĩa |
 |---|---|---|---|
@@ -21,15 +33,52 @@ Lịch sử thay đổi: (nhóm điền)
 | rx_valid | ra | 1 | xung 1 clock |
 | frame_error | ra | 1 | cùng lúc rx_valid khi stop = 0 |
 
-Tham số: CLK_HZ = 50000000; BAUD = 115200 (đã kiểm 9600, 115200); OVS = 16 (đã kiểm 16, 8).
+### 2.4 Tham số
+| Tên | Mặc định | Giá trị đã kiểm | Ràng buộc |
+|---|---|---|---|
+| CLK_HZ | 50000000 | 50000000 | DIV = CLK_HZ / (BAUD × OVS) làm tròn, DIV ≥ 2 |
+| BAUD | 115200 | 9600, 115200 | như trên |
+| OVS | 16 | 8, 16 | số chẵn |
 
-Giản đồ một byte: `idle(1) | start(0) | D0..D7 | stop(1) | idle`
+### 2.5 Giản đồ thời gian
+Gửi một byte: xem Hình 4. Một frame dài 10 bit = 10 × OVS × DIV clock (115200, x16: 4320 clock = 86,4 µs). tx xuống 0 sau cạnh clock nhận tx_start. rx_valid dài 1 clock, lên ở giữa bit stop (khoảng 9,5 bit sau cạnh start).
 
-Trường hợp biên: nhiễu ngắn hơn nửa bit bị bỏ; stop = 0 thì báo lỗi và chờ đường lên 1; tx_start khi bận bị bỏ qua.
+Giản đồ lấy mẫu phía thu (x16):
+
+| Sự kiện | Số tick tính từ lúc phát hiện rx = 0 |
+|---|---|
+| Kiểm start bit | 8 |
+| Lấy mẫu D0 … D7 | 24, 40, …, 136 |
+| Lấy mẫu stop, phát rx_valid | 152 |
+
+### 2.6 Trường hợp biên và lỗi
+| Tình huống | Cách xử lý |
+|---|---|
+| Xung 0 ngắn hơn nửa bit | bỏ, về IDLE |
+| Bit stop = 0 | rx_valid và frame_error cùng lên; chờ rx = 1 |
+| tx_start khi tx_busy = 1 | bỏ qua |
+| Reset giữa frame | hủy frame, về trạng thái nghỉ |
+
 
 Mục tiêu PPA đặt trước thiết kế: (nhóm điền)
 
 ## 3. Kiến trúc
+### 3.1 Cây phân cấp
+```
+top
+├── uart_tx
+│   └── baud_gen
+└── uart_rx
+    └── baud_gen
+```
+| Khối | Đường dữ liệu | Điều khiển |
+|---|---|---|
+| baud_gen | bộ đếm 0 … DIV−1 | xung tick |
+| uart_tx | shreg 8 bit | state, tick_cnt, bit_idx |
+| uart_rx | rx_meta, rx_sync, shreg, rx_data | state, sample_cnt, bit_idx |
+| top | nối cổng TX, RX | không có |
+
+### 3.2 Sơ đồ khối
 ```mermaid
 flowchart LR
   tx_data --> uart_tx --> tx
@@ -37,6 +86,9 @@ flowchart LR
   g1[baud_gen] --> uart_tx
   g2[baud_gen] --> fsm
 ```
+*Hình 1. Sơ đồ khối.*
+
+### 3.3 FSM
 FSM thu:
 ```mermaid
 stateDiagram-v2
@@ -48,6 +100,8 @@ stateDiagram-v2
   STOP --> WAIT_HIGH: stop = 0
   WAIT_HIGH --> IDLE: rx = 1
 ```
+*Hình 2. Giản đồ trạng thái bộ thu.*
+
 FSM phát:
 ```mermaid
 stateDiagram-v2
@@ -56,6 +110,8 @@ stateDiagram-v2
   DATA --> STOP: hết bit 7
   STOP --> IDLE: hết 1 bit
 ```
+*Hình 3. Giản đồ trạng thái bộ phát.*
+
 | FSM | Trạng thái | Điều kiện | Trạng thái kế | Ngõ ra / hành động |
 |---|---|---|---|---|
 | Phát | IDLE | tx_start = 1 | START | tx = 1; nạp shreg |
@@ -70,6 +126,11 @@ stateDiagram-v2
 | Thu | WAIT_HIGH | rx = 1 | IDLE | |
 
 Đường dữ liệu: shreg. Điều khiển: state, tick_cnt, bit_idx.
+### 3.4 Quyết định thiết kế
+- Đồng bộ rx bằng 2 flip-flop để giảm xác suất metastability.
+- Sau lỗi khung, chờ rx = 1 để không báo lỗi lặp lại.
+- Mỗi chiều một baud_gen để TX và RX hoạt động độc lập.
+
 Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit dài đúng 1 bit; DIV làm tròn gần nhất.
 
 ## 4. Kiểm chứng
@@ -86,9 +147,9 @@ Quyết định: baud_gen của TX bị giữ reset khi nghỉ để start bit d
 
 Assertion: tx nghỉ ở mức 1; rx_valid dài 1 clock; frame_error chỉ đi cùng rx_valid.
 Kết quả: 16/16 cấu hình PASS. Mô hình vàng là hàng đợi / dãy số trong testbench.
-![Hình 1. Dạng sóng gửi byte 0x48](waveform.png)
+![Hình 4. Dạng sóng gửi byte 0x48](waveform.png)
 
-*Hình 1. Gửi byte 0x48: start = 0, dữ liệu bit thấp trước, stop = 1; rx_valid lên ở giữa bit stop.*
+*Hình 4. Gửi byte 0x48: start = 0, dữ liệu bit thấp trước, stop = 1; rx_valid lên ở giữa bit stop.*
 
 Kiểm tra khả năng bắt lỗi của tb_rx_break: cố ý sửa uart_rx để sau lỗi khung về thẳng IDLE, bỏ qua WAIT_HIGH. Test báo `FAIL break: got=3 loi=3`. Bộ thu hỏng coi mức 0 kéo dài là start mới, cứ khoảng 9,5 bit lại báo lỗi một lần, nên trong 30 bit báo 3 lần. Trả lại code gốc thì test PASS.
 
@@ -98,7 +159,7 @@ Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80 bản công
 | Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ |
 |---|---|---|---|---|---|---|
 | x16 | 2369,8 | 254 | 59 | 9 | 3,125 M | 4,17 |
-| x8 | 2341,0 | 250 | 59 | 9 | 6,25 M | 4,09 |
+| x8 | 2341,0 | 250 | 59 | 9 | 6,25 M | 4,10 |
 
 Chênh lệch nhỏ: x8 bớt 1 bit ở sample_cnt và tick_cnt, nhưng DIV tăng 27 lên 54 nên mỗi baud_gen thêm 1 bit; tổng flip-flop không đổi.
 Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit đảo đếm trên tín hiệu mô phỏng RTL (bỏ clk), kịch bản 1000 byte.
@@ -119,6 +180,8 @@ Số liệu: twoclock_16.csv, twoclock_8.csv.
 Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đưa vào uart_rx, 115200 baud, lệch -6% đến +6%, bước 0,5%, 10000 byte mỗi mức, pha ngẫu nhiên, nghỉ hơn 12 bit giữa các byte. Dương = bên phát nhanh hơn.
 
 ![Tỉ lệ byte sai](mismatch.png)
+
+*Hình 5. Tỉ lệ byte sai theo độ lệch baud (bên phát lý tưởng).*
 
 | OVS | Không lỗi trong khoảng | Sai tại -5% | Sai tại +5% | Sai tại +6% |
 |---|---|---|---|---|
@@ -147,7 +210,11 @@ Dùng Claude viết RTL, testbench, script, demo và bản nháp này.
 AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp Yosys không đọc được (make synth).
 
 ## 10. Phân công
-(nhóm điền đúng thực tế)
+| Thành viên | Vai | Việc chính | Tỉ lệ |
+|---|---|---|---|
+| (tên, MSSV) | Thiết kế | Phụ trách rtl/, chương 2 và 3. Mã và bản nháp do AI (Claude) viết, thành viên rà soát | (điền) |
+| (tên, MSSV) | Kiểm chứng | (điền) | (điền) |
+| (tên, MSSV) | Tích hợp | (điền) | (điền) |
 
 ## 11. Kết luận và hướng phát triển
 Đáp ứng chức năng chính; x16 chịu lệch baud rộng hơn, x8 cho baud tối đa gấp đôi. Hướng tiếp: FIFO, parity, bỏ phiếu đa số 3 mẫu.
