@@ -210,11 +210,11 @@ Dùng Claude viết RTL, testbench, script, demo và bản nháp này.
 AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp Yosys không đọc được (make synth).
 
 ## 10. Phân công
-| Thành viên | Vai | Việc chính | Tỉ lệ |
-|---|---|---|---|
-| (tên, MSSV) | Thiết kế | Phụ trách rtl/, chương 2 và 3. Mã và bản nháp do AI (Claude) viết, thành viên rà soát | (điền) |
-| (tên, MSSV) | Kiểm chứng | (điền) | (điền) |
-| (tên, MSSV) | Tích hợp | (điền) | (điền) |
+| Thành viên | MSSV | Vai | Việc chính | Tỉ lệ |
+|---|---|---|---|---|
+| Nguyễn Anh Khoa | 77482403516 | Thiết kế | Phụ trách rtl/, chương 2 và 3. Mã và bản nháp do AI (Claude) viết, thành viên rà soát | (điền) |
+| Nguyễn Ngọc Thiên Nhật | 77482403194 | Kiểm chứng | Thêm test đường truyền bị kéo xuống 0 (tb_rx_break, có dùng AI) và phần kiểm chứng tương ứng trong báo cáo | (điền) |
+| Nguyễn Quốc Thắng | 77482403206 | Tích hợp | (điền việc đã làm thực tế) | (điền) |
 
 ## 11. Kết luận và hướng phát triển
 Đáp ứng chức năng chính; x16 chịu lệch baud rộng hơn, x8 cho baud tối đa gấp đôi. Hướng tiếp: FIFO, parity, bỏ phiếu đa số 3 mẫu.
