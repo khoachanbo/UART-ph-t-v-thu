@@ -154,7 +154,7 @@ Kết quả: 16/16 cấu hình PASS. Mô hình vàng là hàng đợi / dãy s�
 Kiểm tra khả năng bắt lỗi của tb_rx_break: cố ý sửa uart_rx để sau lỗi khung về thẳng IDLE, bỏ qua WAIT_HIGH. Test báo `FAIL break: got=3 loi=3`. Bộ thu hỏng coi mức 0 kéo dài là start mới, cứ khoảng 9,5 bit lại báo lỗi một lần, nên trong 30 bit báo 3 lần. Trả lại code gốc thì test PASS.
 
 ## 5. Tổng hợp và PPA
-Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80 bản công khai (thay bằng file của giảng viên rồi đo lại).
+Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80, lấy bằng Volare theo hướng dẫn của giảng viên (PDK 0fe599b2).
 
 | Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ |
 |---|---|---|---|---|---|---|
