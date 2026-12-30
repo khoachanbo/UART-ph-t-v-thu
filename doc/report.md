@@ -20,18 +20,18 @@ Một clock 50 MHz, cạnh lên. Reset đồng bộ, tích cực mức thấp; s
 
 ### 2.3 Bảng cổng
 
-| Cổng | Hướng | Rộng | Ý nghĩa |
-|---|---|---|---|
-| clk | vào | 1 | 50 MHz, cạnh lên |
-| rst_n | vào | 1 | reset đồng bộ, mức thấp |
-| tx_data | vào | 8 | byte cần gửi |
-| tx_start | vào | 1 | chỉ có tác dụng khi tx_busy = 0 |
-| tx_busy | ra | 1 | đang gửi |
-| tx | ra | 1 | nghỉ ở mức 1 |
-| rx | vào | 1 | đường nhận, bất đồng bộ |
-| rx_data | ra | 8 | byte nhận được |
-| rx_valid | ra | 1 | xung 1 clock |
-| frame_error | ra | 1 | cùng lúc rx_valid khi stop = 0 |
+| Cổng | Hướng | Rộng | Mức tích cực | Ý nghĩa |
+|---|---|---|---|---|
+| `clk` | vào | 1 | cạnh lên | Clock hệ thống 50 MHz |
+| `rst_n` | vào | 1 | mức thấp | Reset đồng bộ |
+| `tx_data` | vào | 8 | dữ liệu | Byte cần gửi |
+| `tx_start` | vào | 1 | mức cao | Bắt đầu gửi `tx_data`; chỉ có tác dụng khi `tx_busy = 0` |
+| `tx_busy` | ra | 1 | mức cao | Đang gửi |
+| `tx` | ra | 1 | dữ liệu | Đường truyền nối tiếp, nghỉ ở mức 1 |
+| `rx` | vào | 1 | dữ liệu | Đường nhận nối tiếp, bất đồng bộ |
+| `rx_data` | ra | 8 | dữ liệu | Byte nhận được |
+| `rx_valid` | ra | 1 | mức cao | Xung 1 clock báo đã nhận xong 1 byte |
+| `frame_error` | ra | 1 | mức cao | Lên cùng lúc `rx_valid` khi bit stop = 0 |
 
 ### 2.4 Tham số
 | Tên | Mặc định | Giá trị đã kiểm | Ràng buộc |
@@ -208,15 +208,23 @@ Mọi chuyển trạng thái trong Hình 2 và Hình 3 đều được đi qua �
 Chưa kiểm: reset khi FSM đang ở START, STOP hoặc WAIT_HIGH.
 
 ## 5. Tổng hợp và PPA
-Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80, lấy bằng Volare theo hướng dẫn của giảng viên (PDK 0fe599b2).
+Kịch bản trong `make synth` (Yosys: `synth -flatten -top top`, `ltp -noff`, `dfflibmap -liberty sky130.lib`, `abc -liberty sky130.lib`, `stat -liberty sky130.lib`). Thư viện: `sky130_fd_sc_hd__tt_025C_1v80.lib` (OpenROAD-flow-scripts / Volare SKY130 PDK).
 
-| Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ |
-|---|---|---|---|---|---|---|
-| x16 | 2369,8 | 254 | 59 | 9 | 3,125 M | 4,17 |
-| x8 | 2341,0 | 250 | 59 | 9 | 6,25 M | 4,10 |
+Kịch bản đo công suất trong `make power`: truyền cố định 1000 byte (seed `mt19937 rng(1)`) qua loopback `tx → rx`, lưu VCD và dùng `sw/toggles.py` đếm số bit đảo trung bình mỗi chu kỳ (bỏ qua `clk` và tham số 32-bit).
 
-Chênh lệch nhỏ: x8 bớt 1 bit ở sample_cnt và tick_cnt, nhưng DIV tăng 27 lên 54 nên mỗi baud_gen thêm 1 bit; tổng flip-flop không đổi.
-Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit đảo đếm trên tín hiệu mô phỏng RTL (bỏ clk), kịch bản 1000 byte.
+| Phương án | Diện tích (µm²) | Số cell | Flip-flop | Độ sâu logic | Baud tối đa ở 50 MHz | Bit đảo/chu kỳ | Biên chịu lệch (`twoclock`) |
+|---|---|---|---|---|---|---|---|
+| x16 | 2369,77 | 254 | 59 | 9 | 3,125 Mbaud | 4,17 (4,1693) | -5,0% đến +4,5% |
+| x8 | 2341,00 | 250 | 59 | 9 | 6,25 Mbaud | 4,10 (4,0971) | -5,0% đến +3,5% |
+
+Phân tích đánh đổi:
+- **Diện tích & Flip-flop:** x8 nhỏ hơn x16 khoảng 28,78 µm² (~1,2%) và ít hơn 4 cell. Tổng flip-flop giữ nguyên 59 vì x8 giảm 1 bit ở `tick_cnt` và `sample_cnt` (-2 FF), nhưng ở 115200 baud giá trị `DIV` tăng từ 27 (5 bit) lên 54 (6 bit) nên mỗi `baud_gen` thêm 1 bit (+2 FF).
+- **Hiệu năng:** với clock 50 MHz, baud tối đa là `CLK_HZ / OVS` nên x8 đạt 6,25 Mbaud (gấp đôi x16). Độ sâu logic trước ánh xạ cell đều là 9.
+- **Công suất động:** x8 giảm ~1,7% bit đảo/chu kỳ (4,0971 so với 4,1693) nhờ bộ đếm lấy mẫu ít bit hơn và xung `tick` thưa gấp đôi.
+- **Chịu lệch baud:** x16 rộng hơn x8 khoảng 1,0% về phía phát nhanh (+4,5% so với +3,5% ở `twoclock`; +5,0% so với +4,0% ở `mismatch`) do sai số lượng tử dò start bit tối đa là `1/OVS` bit.
+- **Khuyến nghị:** ở 9600–115200 baud nên chọn **x16** (tốn thêm rất ít diện tích/công suất nhưng biên lệch baud an toàn hơn); chỉ chọn **x8** khi cần baud > 3,125 Mbaud.
+
+Giới hạn phép đo: độ sâu logic (`ltp -noff`) lấy trước khi ánh xạ cell; chưa chạy OpenSTA.
 
 ## 6. Thí nghiệm lệch baud
 ### 6.1 uart_tx và uart_rx hai clock, gửi liên tiếp (kết quả chính)
@@ -228,6 +236,10 @@ Giới hạn phép đo: độ sâu logic lấy trước khi ánh xạ cell; bit 
 | 8 | -5,0% đến +3,5% | 2341,0 | 4,10 |
 
 Lý thuyết: mẫu stop ở 9,5 bit sau khi phát hiện start, trễ tối đa 1 tick. Phía phát nhanh: ngưỡng khoảng +4,5% (x16), +3,8% (x8). Phía phát chậm: khoảng -5,3%. Khớp số đo. Khi đã sai, gửi liên tiếp làm mất đồng bộ nhiều byte nên tỉ lệ lỗi tăng vọt.
+![Tỉ lệ byte sai hai clock](twoclock.png)
+
+*Hình 6. Tỉ lệ byte sai theo độ lệch baud trong thí nghiệm hai clock (uart_tx → uart_rx gửi liên tiếp, 10000 byte/mức).*
+
 Số liệu: twoclock_16.csv, twoclock_8.csv.
 
 ### 6.2 Đo bổ sung: bên phát lý tưởng, chấm từng byte
@@ -235,7 +247,7 @@ Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đ
 
 ![Tỉ lệ byte sai](mismatch.png)
 
-*Hình 6. Tỉ lệ byte sai theo độ lệch baud (bên phát lý tưởng).*
+*Hình 7. Tỉ lệ byte sai theo độ lệch baud (bên phát lý tưởng).*
 
 | OVS | Không lỗi trong khoảng | Sai tại -5% | Sai tại +5% | Sai tại +6% |
 |---|---|---|---|---|
@@ -251,7 +263,31 @@ Số liệu: mismatch_16.csv, mismatch_8.csv.
 Sai số bộ chia ở 9600: x16 (DIV 326) -0,15%; x8 (DIV 651) +0,01%.
 
 ## 7. Phần cứng ảo và hướng dẫn chạy
-Xem README.md. Ảnh chụp demo: (nhóm bổ sung).
+### 7.1 Kiến trúc phần cứng ảo
+`sw/demo.cpp` bao quanh mô hình Verilator `Vtop`, chỉ nối vào các cổng ngoài của `top` (`tx → rx` thực hiện bằng `d.rx = d.tx`), không truy cập tín hiệu nội bộ.
+
+### 7.2 Cách chạy trên Ubuntu 24.04 / WSL2 mới cài
+```sh
+sudo apt update
+sudo apt install -y verilator iverilog gtkwave yosys build-essential curl python3-numpy python3-matplotlib
+git clone https://github.com/khoachanbo/UART-ph-t-v-thu.git
+cd UART-ph-t-v-thu
+make sim              # 20 cấu hình testbench
+make demo             # Demo loopback x16 (Ctrl+D để thoát)
+OVS=8 make demo       # Demo loopback x8
+make synth            # Tổng hợp Yosys SKY130 (có thể truyền LIB=/duong/dan/sky130.lib)
+make power            # Đo bit đảo/chu kỳ
+python3 sim/plot.py   # Vẽ lại doc/twoclock.png và doc/mismatch.png
+```
+
+### 7.3 Ảnh chụp demo
+![Demo x16](demo_x16.png)
+
+*Hình 8. Phần cứng ảo UART loopback chế độ x16 (`make demo`).*
+
+![Demo x8 và kết quả synth/power](demo_x8.jpg)
+
+*Hình 9. Phần cứng ảo x8 (`OVS=8 make demo`) cùng kết quả kiểm chứng `make synth` và `make power`.*
 
 ## 8. Nhật ký lỗi
 | Hiện tượng | Phát hiện | Nguyên nhân | Sửa | Commit |
@@ -278,7 +314,7 @@ AI đã sai:
 |---|---|---|---|---|
 | Nguyễn Anh Khoa | 77482403516 | Thiết kế | Phụ trách rtl/, chương 2 và 3. Mã và bản nháp do AI (Claude) viết, thành viên rà soát | (điền) |
 | Nguyễn Ngọc Thiên Nhật | 77482403194 | Kiểm chứng | Thêm test đường truyền bị kéo xuống 0 (tb_rx_break) và test byte, khoảng nghỉ ngẫu nhiên (tb_rx_random), đều có dùng AI, và phần kiểm chứng tương ứng trong báo cáo | (điền) |
-| Nguyễn Quốc Thắng | 77482403206 | Tích hợp | (điền việc đã làm thực tế) | (điền) |
+| Nguyễn Quốc Thắng | 77482403206 | Tích hợp | Kiểm chứng chạy toàn bộ flow (`make sim`, `make demo` x16/x8, `make synth`, `make power`); cập nhật `sim/plot.py` vẽ `twoclock.png` và `mismatch.png`; hoàn thiện phân tích PPA (chương 5), hướng dẫn & ảnh chụp demo (chương 7), rà soát báo cáo | (điền) |
 
 ## 11. Kết luận và hướng phát triển
 Đáp ứng chức năng chính; x16 chịu lệch baud rộng hơn, x8 cho baud tối đa gấp đôi. Hướng tiếp: FIFO, parity, bỏ phiếu đa số 3 mẫu.
