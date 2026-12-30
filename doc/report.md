@@ -220,4 +220,6 @@ AI đã sai: thiếu .PHONY (phát hiện khi chạy make sim); viết cú pháp
 Đáp ứng chức năng chính; x16 chịu lệch baud rộng hơn, x8 cho baud tối đa gấp đôi. Hướng tiếp: FIFO, parity, bỏ phiếu đa số 3 mẫu.
 
 ## 12. Tài liệu tham khảo
-Đề tài đồ án "Thiết kế RTL với SystemVerilog". (nhóm bổ sung)
+1. Vinh Ngo, "Đề tài đồ án: Thiết kế RTL với SystemVerilog", 31/10/2026.
+2. Công cụ: Verilator (mô phỏng), Yosys (tổng hợp), Volare (tải PDK).
+3. SkyWater SKY130 PDK, thư viện sky130_fd_sc_hd, góc tt 025C 1v80.
