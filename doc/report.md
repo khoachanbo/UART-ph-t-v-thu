@@ -156,6 +156,57 @@ Kiểm tra khả năng bắt lỗi của tb_rx_break: cố ý sửa uart_rx đ�
 
 tb_rx_random gửi 200 byte ngẫu nhiên, nghỉ ngẫu nhiên giữa các byte, rồi so byte nhận với byte đã gửi. Test này cần thiết vì tb_rx_break chỉ gửi 0x3C, là số đảo ngược bit vẫn như cũ, nên không phát hiện được bộ thu ghép ngược bit. Khi cố ý sửa bộ thu ghép ngược, tb_rx_random báo `FAIL n=1 gui=c4 nhan=23`.
 
+### 4.1 Môi trường testbench và mô hình vàng
+```mermaid
+flowchart LR
+  subgraph TB[Testbench]
+    gen[Tạo kích thích]
+    gold[Mô hình vàng: byte đã gửi]
+    cmp{So sánh}
+    asr[Assertion]
+    kq[PASS hoặc FAIL]
+  end
+  subgraph DUT[Mạch cần kiểm]
+    tx[uart_tx]
+    rx[uart_rx]
+  end
+  gen -->|"tx_data, tx_start"| tx
+  tx -->|"tx nối vào rx"| rx
+  gen -->|"rx, không qua uart_tx"| rx
+  gen --> gold
+  gold --> cmp
+  rx -->|"rx_data, rx_valid, frame_error"| cmp
+  DUT --> asr
+  cmp --> kq
+  asr --> kq
+```
+*Hình 5. Môi trường testbench. Mỗi test chỉ dùng một trong hai đường vào uart_rx.*
+
+| Testbench | Đường vào uart_rx | Mô hình vàng |
+|---|---|---|
+| tb_uart_rx | testbench tự tạo rx | hàng đợi `expected` gồm byte và cờ lỗi khung |
+| tb_loopback | qua uart_tx | dãy 0, 1, …, 255 theo thứ tự gửi |
+| tb_corner | qua uart_tx | byte cố định 0x3C, 0xA7 |
+| tb_rx_break | testbench tự tạo rx | số byte, số lỗi mong đợi và byte 0x3C |
+| tb_rx_random | testbench tự tạo rx | byte ngẫu nhiên lưu trong biến `b` |
+
+Assertion chỉ có trong tb_loopback.
+
+### 4.2 Trạng thái biên đã đi qua
+Cách đo: thêm tạm lệnh in mỗi lần FSM đổi trạng thái vào bản sao của RTL, chạy cả 5 testbench ở 115200 baud, x16 và x8. Hai kiểu lấy mẫu cho cùng kết quả. Lệnh in này không có trong RTL nộp.
+
+| FSM | Chuyển trạng thái | Khi nào xảy ra | Test đi qua |
+|---|---|---|---|
+| Thu | IDLE → START → DATA → STOP → IDLE | nhận một byte đúng | cả 5 test |
+| Thu | START → IDLE | xung nhiễu ngắn hơn nửa bit | tb_uart_rx |
+| Thu | STOP → WAIT_HIGH → IDLE | bit stop = 0, chờ đường lên 1 | tb_uart_rx, tb_rx_break |
+| Thu | DATA → IDLE | reset giữa frame | tb_corner |
+| Phát | IDLE → START → DATA → STOP → IDLE | gửi một byte | tb_loopback, tb_corner |
+| Phát | DATA → IDLE | reset giữa frame | tb_corner |
+
+Mọi chuyển trạng thái trong Hình 2 và Hình 3 đều được đi qua ít nhất một lần. Biên dữ liệu 0x00 và 0xFF nằm trong 256 giá trị của tb_uart_rx và tb_loopback.
+Chưa kiểm: reset khi FSM đang ở START, STOP hoặc WAIT_HIGH.
+
 ## 5. Tổng hợp và PPA
 Kịch bản trong `make synth`. Thư viện: SKY130 hd tt 025C 1v80, lấy bằng Volare theo hướng dẫn của giảng viên (PDK 0fe599b2).
 
@@ -184,7 +235,7 @@ Cách làm: bên phát lý tưởng viết bằng C++ (không phải uart_tx) đ
 
 ![Tỉ lệ byte sai](mismatch.png)
 
-*Hình 5. Tỉ lệ byte sai theo độ lệch baud (bên phát lý tưởng).*
+*Hình 6. Tỉ lệ byte sai theo độ lệch baud (bên phát lý tưởng).*
 
 | OVS | Không lỗi trong khoảng | Sai tại -5% | Sai tại +5% | Sai tại +6% |
 |---|---|---|---|---|
