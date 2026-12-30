@@ -3,12 +3,12 @@
 ## 1. Tổng quan
 Thiết kế bộ phát, bộ thu UART 8N1 bằng SystemVerilog, clock 50 MHz, 9600 và 115200 baud.
 Đã làm: RTL, testbench, demo loopback, thí nghiệm lệch baud, PPA x16/x8.
-Chưa làm: FIFO, parity, tự dò baud (mở rộng); OpenSTA; hình vẽ có đánh số; mục tiêu PPA ban đầu.
+Chưa làm: FIFO, parity, tự dò baud (mở rộng); OpenSTA; mục tiêu PPA ban đầu.
 
 ## 2. Đặc tả
 | Ngày | Thay đổi |
 |---|---|
-| (nhóm điền) | Viết lại bộ phát dùng FSM IDLE/START/DATA/STOP |
+| 29/12/2026 | Viết lại bộ phát dùng FSM IDLE/START/DATA/STOP |
 
 ### 2.1 Chức năng
 Bộ phát và bộ thu UART 8N1 độc lập, chạy đồng thời (song công). Một chế độ hoạt động; baud và số lần lấy mẫu chọn bằng tham số lúc tổng hợp.
@@ -60,7 +60,7 @@ Giản đồ lấy mẫu phía thu (x16):
 | Reset giữa frame | hủy frame, về trạng thái nghỉ |
 
 
-Mục tiêu PPA đặt trước thiết kế: (nhóm điền)
+Mục tiêu PPA đặt trước thiết kế: nhóm không đặt mục tiêu định lượng trước khi thiết kế. Vì vậy chương 5 chỉ so sánh hai phương án x16 và x8, không đối chiếu với mục tiêu.
 
 ## 3. Kiến trúc
 ### 3.1 Cây phân cấp
@@ -201,9 +201,9 @@ Xem README.md. Ảnh chụp demo: (nhóm bổ sung).
 ## 8. Nhật ký lỗi
 | Hiện tượng | Phát hiện | Nguyên nhân | Sửa | Commit |
 |---|---|---|---|---|
-| make sim báo "up to date" | chạy trên máy nhóm | trùng tên thư mục sim/ | thêm .PHONY | (điền) |
-| Yosys báo lỗi cú pháp | make synth | Yosys không đọc ép kiểu int'() | dùng localparam có độ rộng | (điền) |
-| make demo không tìm thấy demo.cpp | make demo | đường dẫn tương đối | dùng $(CURDIR) | (điền) |
+| make sim báo "up to date" | chạy trên máy nhóm | trùng tên thư mục sim/ | thêm .PHONY | 778abe3 |
+| Yosys báo lỗi cú pháp | make synth | Yosys không đọc ép kiểu int'() | dùng localparam có độ rộng | 3327a47 |
+| make demo không tìm thấy demo.cpp | make demo | đường dẫn tương đối | dùng $(CURDIR) | 3327a47 |
 
 ## 9. Sử dụng AI
 Dùng Claude viết RTL, testbench, script, demo và bản nháp này.
